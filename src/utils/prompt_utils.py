@@ -11,7 +11,19 @@ class PromptGenerator:
         elif self.args.model_family in ["llava", "custom_llava", "llava-onevision"]:
             image_part = "<image>\n"
             image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
-        elif self.args.model_family in ["qwen"]:
+        elif self.args.model_family in ["chameleon", "emu"]:
+            image_part = "<image>"
+            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+        elif self.args.model_family == "internvl":
+            image_part = "<IMG_CONTEXT>\n"
+            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+        elif self.args.model_family == "gemma":
+            image_part = "<start_of_image>\n"
+            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+        elif self.args.model_family == "phi":
+            image_part = "<|image_1|>"
+            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+        elif self.args.model_family in ["qwen2.5", "qwen3"]:
             image_part = "<|vision_start|><|image_pad|><|vision_end|>"
             image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
         elif self.args.model_family in ["instructblip"]:
@@ -83,12 +95,30 @@ class PromptGenerator:
         else: 
             if self.args.is_assistant_prompt:
 
-                if self.args.model_family == "qwen":
+                if self.args.model_family == "qwen2.5":
                     prompt_template = f"<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\n {image_caption_question_prompt}<|im_end|>\n<|im_start|>assistant\n{parts['answer']}"
+                
+                elif self.args.model_family == "qwen3":
+                    prompt_template = f"<|im_start|>user\n {image_caption_question_prompt}<|im_end|>\n<|im_start|>assistant\n{parts['answer']}"
+                
+                elif self.args.model_family == "internvl":
+                    prompt_template = f"<|im_start|>user\n{image_caption_question_prompt}<|im_end|>\n<|im_start|>assistant\n{parts['answer']}"
+                
+                elif self.args.model_family == "gemma":
+                    prompt_template = f"<bos><start_of_turn>user\n{image_caption_question_prompt}<end_of_turn>\n<start_of_turn>model\n{parts['answer']}"
+                
                 elif self.args.model_family == "llava-onevision":
                     prompt_template = f"<|im_start|>user {image_caption_question_prompt}\n<|im_end|><|im_start|>assistant\n{parts['answer']}"
-                elif self.args.model_family in ["llava", "instructblip"]:
+                
+                elif self.args.model_family in ["llava", "instructblip", "emu"]:
                     prompt_template = f"USER: {image_caption_question_prompt}\nASSISTANT: {parts['answer']}"
+
+                elif self.args.model_family == "emu":
+                    prompt_template = f"USER: {image_caption_question_prompt}\nASSISTANT:"
+
+                elif self.args.model_family == "chameleon": # no special assistant prompt for chameleon
+                    prompt_template = f"{image_caption_question_prompt} {parts['answer']}"
+
                 else:
                     print(f"model family not supported: {self.args.model_family}.")
                     raise RuntimeError

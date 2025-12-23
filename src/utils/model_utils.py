@@ -7,10 +7,10 @@ def load_model_and_preprocess(args):
     
     if args.model_family == "llava":
 
-        from transformers import AutoProcessor, LlavaForConditionalGeneration
-        model = LlavaForConditionalGeneration.from_pretrained(
+        from transformers import AutoProcessor, AutoModelForImageTextToText
+        model = AutoModelForImageTextToText.from_pretrained(
             args.model_name, 
-            torch_dtype=torch.float16,
+            dtype=torch.float16,
             device_map="auto",
             cache_dir=f"{args.work_dir}/.cache/huggingface/hub",
         )
@@ -18,10 +18,10 @@ def load_model_and_preprocess(args):
 
     elif args.model_family == "instructblip":
 
-        from transformers import InstructBlipProcessor, InstructBlipForConditionalGeneration
-        model = InstructBlipForConditionalGeneration.from_pretrained(
+        from transformers import InstructBlipProcessor, AutoModelForImageTextToText
+        model = AutoModelForImageTextToText.from_pretrained(
             args.model_name, 
-            torch_dtype=torch.float16,
+            dtype=torch.float16,
             device_map="auto",
             cache_dir=f"{args.work_dir}/.cache/huggingface/hub",
         )
@@ -29,11 +29,11 @@ def load_model_and_preprocess(args):
 
     elif args.model_family == "llava-onevision":
 
-        from transformers import AutoProcessor, LlavaOnevisionForConditionalGeneration
+        from transformers import AutoProcessor, AutoModelForImageTextToText
 
-        model = LlavaOnevisionForConditionalGeneration.from_pretrained(
+        model = AutoModelForImageTextToText.from_pretrained(
             args.model_name, 
-            torch_dtype=torch.float16, 
+            dtype=torch.float16, 
             device_map="auto",
             cache_dir=f"{args.work_dir}/.cache/huggingface/hub",
         )
@@ -41,13 +41,13 @@ def load_model_and_preprocess(args):
         processor = AutoProcessor.from_pretrained(args.model_name)
         processor.tokenizer.padding_side = 'left'
 
-    elif args.model_family == "qwen":
+    elif args.model_family in ["qwen2.5", "qwen3"]:
 
-        from transformers import Qwen2_5_VLForConditionalGeneration, AutoTokenizer, AutoProcessor 
+        from transformers import AutoModelForImageTextToText, AutoTokenizer, AutoProcessor 
 
-        model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
+        model = AutoModelForImageTextToText.from_pretrained(
             args.model_name, 
-            torch_dtype=torch.bfloat16, 
+            dtype=torch.bfloat16, 
             device_map="auto",
             cache_dir=f"{args.work_dir}/.cache/huggingface/hub",
         )
@@ -66,6 +66,50 @@ def load_model_and_preprocess(args):
                 for layer_idx, head_idx in zip(args.layer_idx, args.head_idx):
                     model.model.layers[layer_idx].self_attn.o_proj.weight[ : , head_idx*d_head : head_idx*d_head+d_head ] *= args.alpha
                     args.model_name += f"L{layer_idx}H{head_idx}A{args.alpha:.1f},"
+
+    elif args.model_family in ["gemma", "internvl"]:
+
+        from transformers import AutoProcessor, AutoModelForImageTextToText
+
+        model = AutoModelForImageTextToText.from_pretrained(
+            args.model_name, 
+            dtype="auto", 
+            device_map="auto",
+            cache_dir=f"{args.work_dir}/.cache/huggingface/hub",
+        )
+
+        processor = AutoProcessor.from_pretrained(args.model_name)
+        processor.tokenizer.padding_side = 'left'
+
+
+    elif args.model_family == "chameleon":
+
+        from transformers import AutoProcessor, AutoModelForImageTextToText
+
+        model = AutoModelForImageTextToText.from_pretrained(
+            args.model_name, 
+            dtype=torch.bfloat16, 
+            device_map="auto",
+            cache_dir=f"{args.work_dir}/.cache/huggingface/hub",
+        )
+
+        processor = AutoProcessor.from_pretrained(args.model_name)
+        processor.tokenizer.padding_side = 'left'
+
+    elif args.model_family == "emu":
+        
+        from transformers import AutoProcessor, Emu3ForConditionalGeneration
+
+        model = Emu3ForConditionalGeneration.from_pretrained(
+            args.model_name, 
+            dtype=torch.float16, 
+            low_cpu_mem_usage=True,
+            device_map="cuda:0",
+        )
+
+        processor = AutoProcessor.from_pretrained(args.model_name)
+        processor.tokenizer.padding_side = 'left'
+
     elif args.model_family == "gpt":
         from openai import OpenAI
         # OpenAI API Key TODO TODO invalidate this api key
@@ -79,7 +123,7 @@ def load_model_and_preprocess(args):
         model = client
         processor = None
 
-    if args.caption_type == "text_only" and (args.model_family in ["llava", "custom_llava", "instructblip"]):
+    if args.caption_type == "text_only" and (args.model_family in ["instructblip"]):
         model = model.language_model
         
     return model, processor

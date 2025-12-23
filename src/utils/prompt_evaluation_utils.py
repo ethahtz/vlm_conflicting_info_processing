@@ -136,7 +136,7 @@ def get_responses(args, model, processor, batch):
 
 
         with torch.no_grad():
-            outputs = model.generate( # warning due to this generate function implemented in HF..., forward will not result in a warning
+            outputs = model.generate(
                 **batch['inputs'], 
                 do_sample=False,
                 num_beams=1,
@@ -155,10 +155,9 @@ def process_responses(responses, processor, args, source_length):
 
     if args.model_family == "gpt":
         responses = [responses.choices[0].message.content]
-    elif args.model_family in ["llava", "custom_llava", "instructblip", "qwen", "llava-onevision"] or args.caption_type == "text_only":
-        responses = processor.batch_decode(responses[:, source_length:], skip_special_tokens=True)
+
     else:
-        responses = processor.batch_decode(responses, skip_special_tokens=True)
+        responses = processor.batch_decode(responses[:, source_length:], skip_special_tokens=True)
 
     responses = [t.strip() for t in responses]
     for i, response in enumerate(responses):        

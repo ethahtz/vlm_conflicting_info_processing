@@ -7,6 +7,7 @@ import glob
 from PIL import Image
 import json
 import random
+import pickle as pkl
 import numpy as np
 import pandas as pd
 from collections import defaultdict
@@ -20,9 +21,10 @@ from utils.prompt_evaluation_utils import (
     get_prompt,
 )
 
-CUB_DIR = ""
-IMAGENET100_DIR = ""
+# TODO: remove these paths
 
+CUB_DIR = "/gpfs/data/epavlick/datasets/CUB_200_2011"
+IMAGENET100_DIR = "/gpfs/data/superlab/datasets/ImageNet100"
 
 def cub_load_data(data_root, split):
     # Load image data
@@ -183,11 +185,29 @@ class SingleObjectVOC(Dataset):
 
         # Filter for samples with exactly one object
         self.filtered = []
-        for img, target in tqdm(self.voc, total=len(self.voc), desc="Filtering PASCAL"):
-            objects = target['annotation'].get('object', [])
+        self.valid_dataids = []
+
+        cached_data_idcs_path = os.path.join(root, f"Pascal_VOC_filtered_ids_{split}.pkl")
+
+        if os.path.exists(cached_data_idcs_path):
+            with open(cached_data_idcs_path, "rb") as f:
+                self.valid_dataids = pkl.load(f)
+
+        else:
+            for data_idx, (img, target) in tqdm(enumerate(self.voc), total=len(self.voc), desc="Filtering PASCAL"):
+                objects = target['annotation'].get('object', [])
+                
+                if isinstance(objects, list) and len(objects) == 1:
+                    self.valid_dataids.append(data_idx)
             
-            if isinstance(objects, list) and len(objects) == 1:
-                self.filtered.append((img, objects[0]['name']))
+            with open(cached_data_idcs_path, "wb") as f:
+                pkl.dump(self.valid_dataids, f)
+
+        for data_idx in tqdm(self.valid_dataids, total=len(self.valid_dataids), desc="Extracing Valid Samples"):
+            img, target = self.voc[data_idx]
+            objects = target['annotation'].get('object', [])
+
+            self.filtered.append((img, objects[0]['name']))
 
         print(f"Loaded {len(self.filtered)} single-object images from VOC 2012 ({split})")
 
@@ -327,7 +347,7 @@ class MultimodalDataset(Dataset):
             "caption_label": self.all_caption_labels[idx],
             "relative_image_label": self.all_relative_image_pos[idx], 
             "relative_caption_label": self.all_relative_caption_pos[idx],
-            "image": self.get_image(idx),
+            "image": self.get_image(idx) if self.args.model_family != "gemma" else [self.get_image(idx)],
         }
 
 
@@ -357,7 +377,7 @@ class LmEvaluationDataCollator:
                 images=images, 
                 padding=True,
                 return_tensors="pt"
-            )
+            )#.to(torch.bfloat16)
 
 
         image_labels = torch.tensor([feature["image_label"] for feature in features])

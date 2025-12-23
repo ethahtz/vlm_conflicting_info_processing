@@ -70,7 +70,7 @@ def parseArguments():
         parser.add_argument("--use_pointers", type=int, default=1, help="Whether to use 'Caption: '/ 'Image: ' for caption and image.")
 
         # Evaluation-related arguments
-        parser.add_argument("--batch_size", type=int, default=10)
+        parser.add_argument("--batch_size", type=int, default=8)
 
         # if you want to run evaluation while intervening certain attention heads, change these arguments
         parser.add_argument("--alpha", type=float, default=1.0)
@@ -103,7 +103,7 @@ def run_evaluation(
 
     for i, batch in pbar:
         
-        batch["inputs"] = {k: v.to(model.device) for k, v in batch["inputs"].items()}
+        batch["inputs"] = {k: (v.to(model.device) if v != None else v) for k, v in batch["inputs"].items() }
         responses = get_responses(
             args, 
             model, 
