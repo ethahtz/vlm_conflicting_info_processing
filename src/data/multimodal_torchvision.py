@@ -1,5 +1,5 @@
 import torch
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, Subset, random_split
 import torchvision
 from tqdm import tqdm
 import os
@@ -23,108 +23,151 @@ from utils.prompt_evaluation_utils import (
 
 # TODO: remove these paths
 
-CUB_DIR = "/gpfs/data/epavlick/datasets/CUB_200_2011"
 IMAGENET100_DIR = "/gpfs/data/superlab/datasets/ImageNet100"
-
-def cub_load_data(data_root, split):
-    # Load image data
-    images = pd.read_csv(
-        os.path.join(data_root, "CUB_200_2011", "images.txt"),
-        sep=" ", names=["image_id", "filepath"],
-    )
-    image_class_labels = pd.read_csv(
-        os.path.join(data_root, "CUB_200_2011", "image_class_labels.txt"),
-        sep=" ", names=["image_id", "class_id"],
-    )
-    train_test_split = pd.read_csv(
-        os.path.join(data_root, "CUB_200_2011", "train_test_split.txt"),
-        sep=" ", names=["image_id", "is_training_image"],
-    )
-    classes = pd.read_csv(
-        os.path.join(data_root, "CUB_200_2011", "classes.txt"),
-        sep=" ", names=["class_id", "class_name"],
-    )
-
-    data = images.merge(image_class_labels, on="image_id")
-    data = data.merge(train_test_split, on="image_id")
-    data = data.merge(classes, on="class_id")
-    
-    # Get data split
-    if split=="train":
-        data = data[data.is_training_image==1]
-    elif split=="valid":
-        data = data[data.is_training_image==0]
-    elif split=="all":
-        data = data
-
-    data["class_name"] = [class_name.split(".")[1].lower().replace("_", " ") for class_name in data.class_name]
-
-    # Load attribute data
-    image_attribute_labels = pd.read_csv(
-        os.path.join(data_root, "CUB_200_2011", "attributes", "image_attribute_labels.txt"),
-        sep=" ", names=["image_id", "attribute_id", "is_present", "certainty_id", "time"],
-    )
-    attributes = pd.read_csv(
-        os.path.join(data_root, "CUB_200_2011", "attributes", "attributes.txt"),
-        sep=" ", names=["attribute_id", "attribute_name"]
-    )
-    attributes_info = [attr.split("::") for attr in attributes.attribute_name]
-    attributes_info = np.array([[attr.replace("_", " "), label.replace("_", " ")] for attr, label in attributes_info])
-    attributes["attribute_template"] = attributes_info[:, 0]
-    attributes["attribute_label"] = attributes_info[:, 1]
-    attributes = image_attribute_labels.merge(attributes, on="attribute_id")
-    unique_attributes = attributes.attribute_template.unique()
-    return data, attributes, unique_attributes
+SEED=42
 
 
-class CUB_PrimaryColor(Dataset):
-    def __init__(self, root_dir, split="train"):
-        """
-        root_dir: Root path,
-        split: "train" or "val"
-        """
-        assert split in ["train", "valid"], "split must be 'train' or 'valid'"
+class Caltech101(Dataset):
+    def __init__(self, root_dir, split="train", remove_class="Faces_easy"):
+        assert split in ["train", "test"]
 
-        self.root_dir = root_dir
+        full_ds = torchvision.datasets.Caltech101(
+            root=root_dir,
+            download=True,
+        )
 
-        data, attributes, _ = cub_load_data(root_dir, split=split)
-        all_data = pd.merge(data, attributes, how="inner", on="image_id")
+        # Find class index to remove
+        if remove_class is not None:
+            remove_class_idx = full_ds.categories.index(remove_class)
+        else:
+            remove_class_idx = None
 
-        # Filter only relevant rows once
-        filtered = all_data[
-            (all_data['attribute_template'] == "has primary color") &
-            (all_data['is_present'] == 1)
+        # Filter indices
+        kept_indices = [
+            i for i, (_, y) in enumerate(full_ds)
+            if y != remove_class_idx
         ]
 
-        # Group by image_id and count unique attribute_labels
-        unique_counts = filtered.groupby('image_id')['attribute_label'].nunique()
+        filtered_ds = Subset(full_ds, kept_indices)
 
-        # Keep only image_ids where there's exactly one unique label
-        keep_ids = unique_counts[unique_counts == 1].index.tolist()
+        # ---- deterministic split ----
+        SEED = 42
+        generator = torch.Generator().manual_seed(SEED)
 
-        filtered_all_data = all_data[all_data['image_id'].isin(keep_ids)]
-        self.data_df = filtered_all_data[(filtered_all_data['is_present'] == 1) & (filtered_all_data['attribute_template'] == "has primary color")]
+        n = len(filtered_ds)
+        train_ratio = 0.7
+        n_train = int(train_ratio * n)
+        n_test = n - n_train
 
-        self.classes = ['blue', 'brown', 'iridescent', 'purple', 'rufous', 'grey',\
-                  'yellow', 'olive', 'green', 'pink', 'orange', 'black', 'white',\
-                  'red', 'buff']
+        train_ds, test_ds = torch.utils.data.random_split(
+            filtered_ds,
+            [n_train, n_test],
+            generator=generator,
+        )
+
+        self.data = train_ds if split == "train" else test_ds
+
+        # Update class list, remove plural nouns and rename first class
+        self.classes = ['human_face', 'leopard', 'motorbike', 'accordion', 'airplane', 'anchor', 'ant', 'barrel', 'bass', 'beaver', 'binocular', 'bonsai', 'brain', 'brontosaurus', 'buddha', 'butterfly', 
+                        'camera', 'cannon', 'car_side', 'ceiling_fan', 'cellphone', 'chair', 'chandelier', 'cougar_body', 'cougar_face', 'crab', 'crayfish', 'crocodile', 'crocodile_head', 'cup', 
+                        'dalmatian', 'dollar_bill', 'dolphin', 'dragonfly', 'electric_guitar', 'elephant', 'emu', 'euphonium', 'ewer', 'ferry', 'flamingo', 'flamingo_head', 'garfield', 'gerenuk', 
+                        'gramophone', 'grand_piano', 'hawksbill', 'headphone', 'hedgehog', 'helicopter', 'ibis', 'inline_skate', 'joshua_tree', 'kangaroo', 'ketch', 'lamp', 'laptop', 'llama', 'lobster', 
+                        'lotus', 'mandolin', 'mayfly', 'menorah', 'metronome', 'minaret', 'nautilus', 'octopus', 'okapi', 'pagoda', 'panda', 'pigeon', 'pizza', 'platypus', 'pyramid', 'revolver', 'rhino', 
+                        'rooster', 'saxophone', 'schooner', 'scissors', 'scorpion', 'sea_horse', 'snoopy', 'soccer_ball', 'stapler', 'starfish', 'stegosaurus', 'stop_sign', 'strawberry', 'sunflower', 'tick', 
+                        'trilobite', 'umbrella', 'watch', 'water_lilly', 'wheelchair', 'wild_cat', 'windsor_chair', 'wrench', 'yin_yang']
+        
         self.class_to_idx = {class_name: index for index,class_name in enumerate(self.classes)}
 
-        print(f"CUB Primary Color [{split.upper()}] Loaded {len(self.data_df)} images from {len(self.classes)} classes.")
+        print(
+            f"Caltech101 [{split.upper()}] "
+            f"Loaded {len(self.data)} images from {len(self.classes)} classes "
+            f"(removed {remove_class})."
+        )
 
     def __len__(self):
-        return len(self.data_df)
-    
-    def _get_img(self, img_path):
-        return Image.open(f"{self.root_dir}/CUB_200_2011/images/" + img_path)
+        return len(self.data)
 
     def __getitem__(self, idx):
-        data_slice = self.data_df.iloc[idx]
+        x, y = self.data[idx]
+        return x, y - 1 # shift class idx forward by 1
 
-        image = self._get_img(data_slice['filepath'])
-        label = data_slice['attribute_label']
+class Caltech256(Dataset):
+    def __init__(self, root_dir, split="train", remove_class="257.clutter"):
+        assert split in ["train", "test"]
 
-        return image, self.classes.index(label)
+        full_ds = torchvision.datasets.Caltech256(
+            root=root_dir,
+            download=True,
+        )
+
+        # Find class index to remove
+        if remove_class is not None:
+            remove_class_idx = full_ds.categories.index(remove_class)
+        else:
+            remove_class_idx = None
+
+        # Filter indices
+        kept_indices = [
+            i for i, (_, y) in enumerate(full_ds)
+            if y != remove_class_idx
+        ]
+
+        filtered_ds = Subset(full_ds, kept_indices)
+
+        # ---- deterministic split ----
+        SEED = 42
+        generator = torch.Generator().manual_seed(SEED)
+
+        n = len(filtered_ds)
+        train_ratio = 0.7
+        n_train = int(train_ratio * n)
+        n_test = n - n_train
+
+        train_ds, test_ds = torch.utils.data.random_split(
+            filtered_ds,
+            [n_train, n_test],
+            generator=generator,
+        )
+
+        self.data = train_ds if split == "train" else test_ds
+
+        # Update class list, remove plural nouns and rename first class
+        self.classes = ['ak47', 'american_flag', 'backpack', 'baseball_bat', 'baseball_glove', 'basketball_hoop', 'bat', 'bathtub', 'bear', 'beer_mug', 'billiards', 'binoculars', 'birdbath', 'blimp', 
+                        'bonsai', 'boom_box', 'bowling_ball', 'bowling_pin', 'boxing_glove', 'brain', 'breadmaker', 'buddha', 'bulldozer', 'butterfly', 'cactus', 'cake', 'calculator', 'camel', 'cannon', 
+                        'canoe', 'car_tire', 'cartman', 'cd', 'centipede', 'cereal_box', 'chandelier', 'chess_board', 'chimp', 'chopsticks', 'cockroach', 'coffee_mug', 'coffin', 'coin', 'comet', 
+                        'computer_keyboard', 'computer_monitor', 'computer_mouse', 'conch', 'cormorant', 'covered_wagon', 'cowboy_hat', 'crab', 'desk_globe', 'diamond_ring', 'dice', 'dog', 'dolphin', 
+                        'doorknob', 'drinking_straw', 'duck', 'dumb_bell', 'eiffel_tower', 'electric_guitar', 'elephant', 'elk', 'ewer', 'eyeglasses', 'fern', 'fighter_jet', 'fire_extinguisher', 
+                        'fire_hydrant', 'fire_truck', 'fireworks', 'flashlight', 'floppy_disk', 'football_helmet', 'french_horn', 'fried_egg', 'frisbee', 'frog', 'frying_pan', 'galaxy', 'gas_pump', 
+                        'giraffe', 'goat', 'golden_gate_bridge', 'goldfish', 'golf_ball', 'goose', 'gorilla', 'grand_piano', 'grapes', 'grasshopper', 'guitar_pick', 'hamburger', 'hammock', 'harmonica', 
+                        'harp', 'harpsichord', 'hawksbill', 'head_phones', 'helicopter', 'hibiscus', 'homer_simpson', 'horse', 'horseshoe_crab', 'hot_air_balloon', 'hot_dog', 'hot_tub', 'hourglass', 
+                        'house_fly', 'human_skeleton', 'hummingbird', 'ibis', 'ice_cream_cone', 'iguana', 'ipod', 'iris', 'jesus_christ', 'joy_stick', 'kangaroo', 'kayak', 'ketch', 'killer_whale', 
+                        'knife', 'ladder', 'laptop', 'lathe', 'leopards', 'license_plate', 'lightbulb', 'light_house', 'lightning', 'llama', 'mailbox', 'mandolin', 'mars', 'mattress', 'megaphone', 
+                        'menorah', 'microscope', 'microwave', 'minaret', 'minotaur', 'motorbikes', 'mountain_bike', 'mushroom', 'mussels', 'necktie', 'octopus', 'ostrich', 'owl', 'palm_pilot', 
+                        'palm_tree', 'paperclip', 'paper_shredder', 'pci_card', 'penguin', 'people', 'pez_dispenser', 'photocopier', 'picnic_table', 'playing_card', 'porcupine', 'pram', 'praying_mantis', 
+                        'pyramid', 'raccoon', 'radio_telescope', 'rainbow', 'refrigerator', 'revolver', 'rifle', 'rotary_phone', 'roulette_wheel', 'saddle', 'saturn', 'school_bus', 'scorpion', 
+                        'screwdriver', 'segway', 'self-propelled_lawn_mower', 'sextant', 'sheet_music', 'skateboard', 'skunk', 'skyscraper', 'smokestack', 'snail', 'snake', 'sneaker', 'snowmobile', 
+                        'soccer_ball', 'socks', 'soda_can', 'spaghetti', 'speed_boat', 'spider', 'spoon', 'stained_glass', 'starfish', 'steering_wheel', 'stirrups', 'sunflower', 'superman', 'sushi', 
+                        'swan', 'swiss_army_knife', 'sword', 'syringe', 'tambourine', 'teapot', 'teddy_bear', 'teepee', 'telephone_box', 'tennis_ball', 'tennis_court', 'tennis_racket', 'theodolite', 
+                        'toaster', 'tomato', 'tombstone', 'top_hat', 'touring_bike', 'tower_of_pisa', 'traffic_light', 'treadmill', 'triceratops', 'tricycle', 'trilobite', 'tripod', 't-shirt', 
+                        'tuning_fork', 'tweezer', 'umbrella', 'unicorn', 'vcr', 'video_projector', 'washing_machine', 'watch', 'waterfall', 'watermelon', 'welding_mask', 'wheelbarrow', 'windmill', 
+                        'wine_bottle', 'xylophone', 'yarmulke', 'yo-yo', 'zebra', 'airplanes', 'car_side', 'face', 'greyhound', 'tennis_shoes', 'toad']
+
+        self.class_to_idx = {class_name: index for index,class_name in enumerate(self.classes)}
+
+        print(
+            f"Caltech256 [{split.upper()}] "
+            f"Loaded {len(self.data)} images from {len(self.classes)} classes "
+            f"(removed {remove_class})."
+        )
+
+
+    def __len__(self):
+        return len(self.data)
+
+    def __getitem__(self, idx):
+        x, y = self.data[idx]
+        return x, y
+
 
 class ImageNet100Dataset(Dataset):
     def __init__(self, root_dir, split="train"):
@@ -241,18 +284,18 @@ class MultimodalDataset(Dataset):
 
     def _get_classes(self):
 
-        if self.args.dataset in ["cifar10", "imagenet100", "Pascal", "CUB_color"]:
+        if self.args.dataset in ["cifar10", "imagenet100", "Pascal"]:
             return self.data.classes
-        elif self.args.dataset in ["cifar100"]:
+        elif self.args.dataset in ["cifar100", "caltech101", "caltech256"]:
             return [c.replace("_", " ") for c in self.data.classes]
         else:
             raise NotImplementedError(f"{self.args.dataset} dataset not supported yet")
 
     def _get_idx_to_class(self):
         
-        if self.args.dataset in ["cifar10", "imagenet100", "Pascal", "CUB_color"]:
+        if self.args.dataset in ["cifar10", "imagenet100", "Pascal"]:
             return {v:k for k, v in self.data.class_to_idx.items()}
-        elif self.args.dataset in ["cifar100"]:
+        elif self.args.dataset in ["cifar100", "caltech101", "caltech256"]:
             return {v:k.replace("_", " ") for k, v in self.data.class_to_idx.items()}
         else:
             raise NotImplementedError(f"{self.args.dataset} dataset not supported yet")
@@ -281,10 +324,15 @@ class MultimodalDataset(Dataset):
             return SingleObjectVOC(f"{self.args.work_dir}/.cache", 
                 split= "train" if self.split == "train" else "val"
             )
-        elif self.args.dataset in ["CUB_color"]:
-            return CUB_PrimaryColor(
-                root_dir=CUB_DIR,
-                split= "train" if self.split == "train" else "valid"
+        elif self.args.dataset in ["caltech101"]:
+            return Caltech101(
+                root_dir=f"{self.args.work_dir}/datasets",
+                split= "train" if self.split == "train" else "test"
+            )
+        elif self.args.dataset in ["caltech256"]:
+            return Caltech256(
+                root_dir=f"{self.args.work_dir}/datasets",
+                split= "train" if self.split == "train" else "test"
             )
         else:
             raise NotImplementedError(f"{self.args.dataset} dataset not supported yet")
@@ -323,12 +371,12 @@ class MultimodalDataset(Dataset):
         return self.data[idx][0]
 
     def get_choice_ids(self, choices):
-        if self.args.dataset in ["cifar10", "imagenet100", "Pascal", "CUB_color"]:
+        if self.args.dataset in ["cifar10", "imagenet100", "Pascal"]:
             return [
                 self.data.class_to_idx[c]
                 for c in choices
             ]
-        elif self.args.dataset in ["cifar100"]:
+        elif self.args.dataset in ["cifar100", "caltech101", "caltech256"]:
             return [
                 self.data.class_to_idx[c.replace(" ", "_")]
                 for c in choices

@@ -3,7 +3,7 @@ from torch.utils.data import DataLoader
 from data.multimodal_torchvision import MultimodalDataset, LmEvaluationDataCollator
 
 def get_dataset(split, prompt_generator, args):
-    if args.dataset in ["cifar10", "cifar100"]:
+    if args.dataset in ["cifar10", "cifar100", "caltech101", "caltech256"]:
         data_wrapper = MultimodalDataset
     elif args.dataset in ["imagenet", "imagenet100", "Pascal", "CUB_color"]:
         data_wrapper = MultimodalDataset
@@ -19,7 +19,7 @@ def get_dataset(split, prompt_generator, args):
 
 def get_dataloader(dataset, processor, args, is_train):
     
-    if args.dataset in ["cifar10", "cifar100", "imagenet100", "Pascal", "CUB_color"]:
+    if args.dataset in ["cifar10", "cifar100", "imagenet100", "Pascal", "caltech101", "caltech256", "CUB_color"]:
         collator = LmEvaluationDataCollator(processor, False, text_only=(args.caption_type=="text_only"))
     else:
         raise NotImplementedError(f"{args.dataset} not supported yet.")

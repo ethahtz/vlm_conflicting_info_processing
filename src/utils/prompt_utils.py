@@ -1,5 +1,9 @@
 from random import choice as rand_choice
 
+
+# IMAGE_POINTER = 'Image: '
+IMAGE_POINTER = ''
+
 class PromptGenerator:
     def __init__(self, args):
         self.args = args
@@ -10,22 +14,22 @@ class PromptGenerator:
             image_part = ""
         elif self.args.model_family in ["llava", "custom_llava", "llava-onevision"]:
             image_part = "<image>\n"
-            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+            image_part = f"{IMAGE_POINTER if self.args.use_pointers == 1 else ''}{image_part}"
         elif self.args.model_family in ["chameleon", "emu"]:
             image_part = "<image>"
-            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+            image_part = f"{IMAGE_POINTER if self.args.use_pointers == 1 else ''}{image_part}"
         elif self.args.model_family == "internvl":
             image_part = "<IMG_CONTEXT>\n"
-            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+            image_part = f"{IMAGE_POINTER if self.args.use_pointers == 1 else ''}{image_part}"
         elif self.args.model_family == "gemma":
             image_part = "<start_of_image>\n"
-            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+            image_part = f"{IMAGE_POINTER if self.args.use_pointers == 1 else ''}{image_part}"
         elif self.args.model_family == "phi":
             image_part = "<|image_1|>"
-            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+            image_part = f"{IMAGE_POINTER if self.args.use_pointers == 1 else ''}{image_part}"
         elif self.args.model_family in ["qwen2.5", "qwen3"]:
             image_part = "<|vision_start|><|image_pad|><|vision_end|>"
-            image_part = f"{'Image: ' if self.args.use_pointers == 1 else ''}{image_part}"
+            image_part = f"{IMAGE_POINTER if self.args.use_pointers == 1 else ''}{image_part}"
         elif self.args.model_family in ["instructblip"]:
             image_part = ""
         else:

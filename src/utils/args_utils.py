@@ -17,7 +17,17 @@ def get_model_family(args):
     elif args.model_name.startswith("Salesforce/instructblip"):
         return "instructblip"
     elif args.model_name.startswith("Qwen/Qwen2.5-VL-7B-Instruct"):
-        return "qwen"
+        return "qwen2.5"
+    elif args.model_name.startswith("Qwen/Qwen3"):
+        return "qwen3"
+    elif args.model_name.startswith("google/gemma"):
+        return "gemma"
+    elif args.model_name.startswith("OpenGVLab/InternVL3-8B-hf"):
+        return "internvl"
+    elif args.model_name.startswith("facebook/chameleon-7b"):
+        return "chameleon"
+    elif args.model_name.startswith("BAAI/Emu3-Chat-hf"):
+        return "emu"
     elif args.model_name.startswith("llava-hf/llava-onevision-qwen2-7b-ov-hf"):
         return "llava-onevision"
     else:
@@ -30,7 +40,7 @@ def get_prompt_template_args(args):
     args.answer_template = "Answer:"
     args.further_instruction = "Answer the question using a single word or phrase."
 
-    if args.dataset in ["cifar10", "cifar100", "imagenet100", "Pascal"]:
+    if args.dataset in ["cifar10", "cifar100", "imagenet100", "Pascal", "caltech101", "caltech256"]:
         args.candidates_template = "Select from the following classes: "
 
         args.caption_template = [
